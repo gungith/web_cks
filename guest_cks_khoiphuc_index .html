@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quản Lý Công Văn Khôi Phục</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/docxtemplater@3.37.11/build/docxtemplater.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pizzip@3.1.4/dist/pizzip.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+  <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/vn.js"></script>
+  <link href="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/css/tom-select.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/js/tom-select.complete.min.js"></script>
+
+  <link rel="stylesheet" href="css/khoiphuc-presentation.css">
+  <link rel="stylesheet" href="css/presentation.css">
+</head>
+
+<body class="app-body bg-gray-100 text-gray-800 antialiased min-h-screen p-4 md:p-8">
+
+  <!-- CHUÔNG THÔNG BÁO -->
+  <div class="fixed top-4 right-4 z-50">
+    <button onclick="toggleNotificationPanel()" class="relative p-2 bg-white rounded-full shadow-lg hover:bg-gray-100 transition border border-gray-200 focus:outline-none">
+      <span id="bellIcon" class="text-2xl">🔔</span>
+      <span id="notiBadge" class="absolute top-0 right-0 inline-flex items-center justify-center px-1.5 py-0.5 text-xs font-bold leading-none text-white transform translate-x-1/4 -translate-y-1/4 bg-red-600 rounded-full hidden">0</span>
+    </button>
+    <div id="notificationPanel" class="hidden absolute right-0 mt-2 w-80 bg-white rounded-xl shadow-2xl border border-gray-200 overflow-hidden">
+      <div class="p-3 bg-gray-50 border-b border-gray-200 flex justify-between items-center">
+        <h3 class="font-bold text-gray-800 text-sm">Thông báo chưa phúc đáp</h3>
+        <span class="text-xs text-gray-500"><span id="notiTime"></span></span>
+      </div>
+      <div id="notificationList" class="max-h-80 overflow-y-auto p-2 space-y-2 text-sm"></div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="toast-hidden">
+    <span id="toastIcon"></span>
+    <span id="toastMessage"></span>
+  </div>
+
+  <div class="app-shell max-w-7xl mx-auto space-y-6 mt-12">
+
+    <!-- HEADER -->
+    <div class="app-header flex flex-col md:flex-row justify-between items-start md:items-center bg-white p-6 rounded-xl shadow-sm border border-gray-200 gap-4">
+      <div>
+        <h1 class="text-2xl font-bold text-gray-900">QUẢN LÝ CÔNG VĂN KHÔI PHỤC</h1>
+        <p class="text-sm text-gray-500 mt-1">Theo dõi tiến độ khôi phục thiết bị chứng thư số</p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <select id="filterType" onchange="handleFilterChange()" class="px-3 py-2 bg-gray-50 border border-gray-300 rounded-lg text-sm font-medium focus:outline-none focus:ring-2 focus:ring-purple-500">
+          <option value="all">📅 Tất cả thời gian</option>
+          <option value="today">⚡ Hôm nay</option>
+          <option value="week">📆 Tuần này</option>
+          <option value="month" selected>🗓️ Tháng này</option>
+          <option value="custom">🔍 Tùy chọn ngày...</option>
+          <option value="range">📊 Khoảng thời gian...</option>
+        </select>
+
+        <div id="customDateContainer" class="hidden flex items-center gap-2">
+          <input type="date" id="filterCustomDate" onchange="filterAndRender()" class="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-purple-500">
+        </div>
+
+        <div id="rangeDateContainer" class="hidden flex items-center gap-2">
+          <input type="date" id="filterStartDate" onchange="filterAndRender()" class="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-purple-500">
+          <span class="text-gray-500 text-sm">đến</span>
+          <input type="date" id="filterEndDate" onchange="filterAndRender()" class="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-purple-500">
+        </div>
+
+        <button id="btnRefresh" onclick="loadData()" class="px-4 py-2 bg-purple-50 text-purple-600 rounded-lg font-medium hover:bg-purple-100 transition flex items-center gap-2">
+          <span>🔄 Tải lại dữ liệu</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- KPIs -->
+    <div class="metric-grid grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
+      <div class="metric-card bg-white p-5 rounded-xl shadow-sm border border-gray-200">
+        <p class="text-xs font-bold text-gray-700 uppercase tracking-wider">Tổng Công Văn</p>
+        <p id="kpiTotal" class="text-2xl font-extrabold text-purple-600 mt-1">0</p>
+      </div>
+      <div class="metric-card bg-white p-5 rounded-xl shadow-sm border border-gray-200">
+        <p class="text-xs font-bold text-gray-700 uppercase tracking-wider">Tổng Số Lượng</p>
+        <p id="kpiTotalQty" class="text-2xl font-extrabold text-indigo-600 mt-1">0</p>
+      </div>
+      <div class="metric-card bg-white p-5 rounded-xl shadow-sm border border-gray-200">
+        <p class="text-xs font-bold text-gray-700 uppercase tracking-wider">Đã Xử Lý</p>
+        <p id="kpiDaXuLy" class="text-2xl font-extrabold text-sky-600 mt-1">0</p>
+      </div>
+      <div class="metric-card bg-white p-5 rounded-xl shadow-sm border border-gray-200">
+        <p class="text-xs font-bold text-gray-700 uppercase tracking-wider">Đã Phúc Đáp</p>
+        <p id="kpiPhucDap" class="text-2xl font-extrabold text-emerald-600 mt-1">0</p>
+      </div>
+      <div class="metric-card bg-white p-5 rounded-xl shadow-sm border border-gray-200">
+        <p class="text-xs font-bold text-gray-700 uppercase tracking-wider">Chưa Phúc Đáp</p>
+        <p id="kpiChuaPD" class="text-2xl font-extrabold text-orange-600 mt-1">0</p>
+      </div>
+      <div class="metric-card bg-white p-5 rounded-xl shadow-sm border border-gray-200">
+        <p class="text-xs font-bold text-gray-700 uppercase tracking-wider">Tỷ Lệ Hoàn Thành</p>
+        <p id="kpiRate" class="text-2xl font-extrabold text-teal-600 mt-1">0%</p>
+      </div>
+    </div>
+
+    <!-- MAIN: FORM + BIỂU ĐỒ -->
+    <div class="workspace-grid grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+      <!-- FORM NHẬP LIỆU -->
+      <div class="entry-card hidden bg-white p-6 rounded-xl shadow-sm border border-gray-200 lg:col-span-1">
+        <h2 class="text-lg font-bold text-gray-900 mb-4">THÊM CÔNG VĂN KHÔI PHỤC</h2>
+        <form id="dataForm" onsubmit="submitData(event)" class="space-y-4">
+          
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">Ngày nhận <span class="text-red-500">*</span></label>
+              <div class="relative">
+                <input type="text" id="inputNgay" required class="w-full px-3 py-2 pr-10 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm">
+                <button type="button" onclick="openDatePicker('inputNgay')" aria-label="Chọn ngày nhận" title="Chọn ngày" class="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-500 hover:text-purple-600">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                </button>
+              </div>
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-1">Ngày công văn</label>
+              <div class="relative">
+                <input type="text" id="inputNgayCongVan" class="w-full px-3 py-2 pr-10 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm">
+                <button type="button" onclick="openDatePicker('inputNgayCongVan')" aria-label="Chọn ngày công văn" title="Chọn ngày" class="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-500 hover:text-purple-600">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Số công văn <span class="text-red-500">*</span></label>
+            <input type="text" id="inputSoCongVan" autocomplete="off" required placeholder="VD: 123/CV-ABC" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm">
+          </div>
+
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Cơ quan (Cấp 1) <span class="text-red-500">*</span></label>
+            <div class="relative">
+              <input type="text" id="inputCoQuan" autocomplete="off" required list="danhSachCoQuan" oninput="handleCoQuanChange()" onchange="handleCoQuanChange()" placeholder="-- Chọn cơ quan --" class="w-full px-3 py-2 pr-10 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm">
+              <button type="button" id="btnClearCoQuan" onclick="clearCoQuanInput()" aria-label="Xóa cơ quan" title="Xóa cơ quan" class="absolute inset-y-0 right-0 flex items-center pr-3 text-gray-400 hover:text-red-500 hidden">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+            <datalist id="danhSachCoQuan">
+              <!-- Dữ liệu sẽ được tự động load từ Google Sheets qua Javascript -->
+            </datalist>
+          </div>
+
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Đơn vị (Cấp 2)</label>
+            <div class="relative">
+              <select id="inputDonVi" onchange="toggleClearDonViBtn()" disabled class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-gray-50">
+                <option value="">-- Chọn đơn vị --</option>
+              </select>
+              <button type="button" id="btnClearDonVi" onclick="clearDonViInput()" aria-label="Xóa đơn vị" title="Xóa đơn vị" class="absolute right-2 top-1/2 -translate-y-1/2 z-20 p-1 text-gray-400 hover:text-red-500 hidden">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Trích yếu <span class="text-red-500">*</span></label>
+            <textarea id="inputTrichYeu" rows="2" required placeholder="VD: V/v khôi phục chữ ký số..." class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm"></textarea>
+          </div>
+
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">Số lượng <span class="text-red-500">*</span></label>
+            <input type="number" id="inputSoLuong" required min="0" placeholder="0" class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 text-sm">
+          </div>
+
+          <button type="submit" id="btnSubmit" class="w-full py-2.5 bg-purple-600 text-white font-medium rounded-lg hover:bg-purple-700 transition mt-4 text-sm">
+            Thêm mới công văn
+          </button>
+        </form>
+      </div>
+
+      <!-- BIỂU ĐỒ -->
+      <div class="analytics-stack lg:col-span-3 space-y-6">
+        <div class="analytics-card bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+          <h2 class="text-lg font-bold text-gray-900 mb-4">SỐ LƯỢNG CÔNG VĂN THEO NGÀY</h2>
+          <div class="relative h-64">
+            <canvas id="lineChart"></canvas>
+          </div>
+        </div>
+        <div class="analytics-card bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+          <h2 class="text-lg font-bold text-gray-900 mb-4">TỶ LỆ THEO CƠ QUAN</h2>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+            <div class="relative h-64 flex items-center justify-center">
+              <canvas id="pieChart"></canvas>
+            </div>
+            <div id="pieLegendCustom" class="max-h-60 overflow-y-auto pr-2 space-y-2 text-xs border-l border-gray-100 pl-4"></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- BẢNG DỮ LIỆU -->
+    <div class="records-card bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+
+      <div class="records-toolbar flex flex-col xl:flex-row justify-between items-start xl:items-center mb-4 gap-4">
+        <h2 class="text-lg font-bold text-gray-900 whitespace-nowrap">DANH SÁCH CÔNG VĂN KHÔI PHỤC</h2>
+
+        <div class="flex flex-wrap items-center gap-2 w-full xl:w-auto">
+          <div class="relative w-full sm:w-56">
+            <input type="text" id="searchSoCongVan" oninput="handleSearchInput()" placeholder="🔍 Tìm số công văn..." class="px-3 py-1.5 pr-8 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 w-full">
+            <button id="btnClearSearch" onclick="clearSearch()" class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-gray-400 hover:text-red-500 hidden">
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+
+          <button id="btnFilterChuaPD" onclick="toggleChuaPDFilter()" class="px-3 py-1.5 bg-orange-100 text-orange-700 border border-orange-200 rounded-lg text-sm font-medium hover:bg-orange-200 transition">
+            ⏰ Chưa phúc đáp
+          </button>
+
+          <button onclick="exportToExcel()" class="px-3 py-1.5 bg-green-600 text-white rounded-lg text-sm font-medium hover:bg-green-700 transition flex items-center gap-1 shadow-sm">
+            📥 Xuất Excel
+          </button>
+
+          <div class="flex flex-wrap items-center gap-2 bg-yellow-50 p-1.5 rounded-lg border border-yellow-200 ml-auto xl:ml-2">
+            <span class="text-xs font-medium text-yellow-800 hidden md:inline">File mẫu:</span>
+            <span id="templateNameDisplay" class="text-xs font-bold text-indigo-600 bg-white px-2 py-1 rounded border border-gray-200 max-w-[120px] truncate" title="Chưa có">Chưa có</span>
+            <input type="file" id="templateFile" accept=".docx" class="hidden" onchange="loadTemplateFile(event)">
+            <button id="btnUploadTemplate" onclick="document.getElementById('templateFile').click()" class="px-2 py-1 bg-gray-200 text-gray-700 rounded text-xs font-medium hover:bg-gray-300 transition">📂 Tải lên</button>
+            <button onclick="clearTemplate()" class="px-2 py-1 bg-red-100 text-red-600 rounded text-xs font-medium hover:bg-red-200 transition">🗑️ Xóa</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="chuaPDAlert" class="hidden mb-4 bg-red-100 border-l-4 border-red-500 text-red-700 p-2 text-sm rounded flex justify-between items-center">
+        <span>⚠️ Đang hiển thị danh sách <b>chưa phúc đáp</b>.</span>
+        <button onclick="toggleChuaPDFilter()" class="text-xs underline font-semibold hover:text-red-900">Bỏ lọc</button>
+      </div>
+
+      <div id="topScrollbar" class="overflow-x-auto w-full" style="height: 16px; margin-bottom: 8px; display: none;">
+        <div id="topScrollbarContent" style="height: 1px;"></div>
+      </div>
+
+      <div id="mainTableContainer" class="overflow-x-auto pb-4">
+        <table class="w-full text-left border-collapse" id="mainTable">
+          <thead>
+            <tr class="border-b border-gray-200 text-gray-500 text-[11px] uppercase tracking-wider">
+              <th class="py-3 px-2">Ngày nhận</th>
+              <th class="py-3 px-2">Số công văn</th>
+              <th class="py-3 px-2">Ngày công văn</th>
+              <th class="py-3 px-2">Cơ quan</th>
+              <th class="py-3 px-2 text-center">Số lượng</th>
+              <th class="py-3 px-2 text-center">Đã xử lý</th>
+              <th class="py-3 px-2 text-center">Phúc đáp</th>
+              <th class="py-3 px-2 text-center">Nộp online</th>
+              <th class="py-3 px-2">Ghi chú</th>
+              <th class="py-3 px-2 text-center">Thao tác</th>
+              <th class="py-3 px-2 min-w-[160px]">Trích yếu</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody" class="divide-y divide-gray-100 text-sm">
+            <tr><td colspan="11" class="text-center py-4 text-gray-400">Đang tải dữ liệu...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="flex flex-col md:flex-row justify-between items-center mt-4 pt-3 border-t border-gray-100 gap-3">
+        <div id="paginationInfo" class="text-xs text-gray-500">Hiển thị 0 - 0 của 0 công văn</div>
+        <div id="paginationControls" class="flex items-center gap-1"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <div id="editKhoiPhucModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 p-4">
+    <div class="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl">
+      <form id="editKhoiPhucForm" onsubmit="submitEditKhoiPhuc(event)" class="space-y-5">
+        <div class="flex items-center justify-between border-b pb-3">
+          <h2 id="editKhoiPhucTitle" class="text-lg font-bold text-gray-900">Chỉnh sửa công văn</h2>
+          <button type="button" onclick="closeEditKhoiPhucModal()" aria-label="Đóng" class="text-xl font-bold text-gray-400 hover:text-gray-600">&times;</button>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div>
+            <label for="editKhoiPhucNgay" class="mb-1 block text-sm font-medium text-gray-700">Ngày nhận *</label>
+            <input type="date" id="editKhoiPhucNgay" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+          </div>
+          <div>
+            <label for="editKhoiPhucSoCongVan" class="mb-1 block text-sm font-medium text-gray-700">Số công văn *</label>
+            <input type="text" id="editKhoiPhucSoCongVan" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+          </div>
+          <div>
+            <label for="editKhoiPhucNgayCongVan" class="mb-1 block text-sm font-medium text-gray-700">Ngày công văn *</label>
+            <input type="date" id="editKhoiPhucNgayCongVan" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+          </div>
+          <div>
+            <label for="editKhoiPhucCoQuan" class="mb-1 block text-sm font-medium text-gray-700">Cơ quan *</label>
+            <input type="text" id="editKhoiPhucCoQuan" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+          </div>
+          <div>
+            <label for="editKhoiPhucSoLuong" class="mb-1 block text-sm font-medium text-gray-700">Số lượng *</label>
+            <input type="number" id="editKhoiPhucSoLuong" min="0" step="1" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+          </div>
+          <div>
+            <label for="editKhoiPhucDaXuLy" class="mb-1 block text-sm font-medium text-gray-700">Đã xử lý</label>
+            <input type="number" id="editKhoiPhucDaXuLy" min="0" step="1" required class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+          </div>
+          <div>
+            <label for="editKhoiPhucGhiChu" class="mb-1 block text-sm font-medium text-gray-700">Ghi chú</label>
+            <input type="text" id="editKhoiPhucGhiChu" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+          </div>
+          <div class="flex flex-wrap items-center gap-5 pt-6 text-sm">
+            <label class="inline-flex items-center gap-2"><input type="checkbox" id="editKhoiPhucPhucDap" class="h-4 w-4 rounded border-gray-300 text-amber-600"> Phúc đáp</label>
+            <label class="inline-flex items-center gap-2"><input type="checkbox" id="editKhoiPhucNopOnline" class="h-4 w-4 rounded border-gray-300 text-amber-600"> Nộp online</label>
+          </div>
+          <div class="md:col-span-2">
+            <label for="editKhoiPhucTrichYeu" class="mb-1 block text-sm font-medium text-gray-700">Trích yếu</label>
+            <textarea id="editKhoiPhucTrichYeu" rows="3" class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"></textarea>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-3 border-t pt-4">
+          <button type="button" onclick="closeEditKhoiPhucModal()" class="rounded-lg bg-gray-100 px-4 py-2 text-gray-700 transition hover:bg-gray-200">Hủy</button>
+          <button type="submit" id="btnSaveEditKhoiPhuc" class="rounded-lg bg-amber-500 px-4 py-2 font-medium text-white transition hover:bg-amber-600">Lưu thay đổi</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="js/khoiphuc-data-layer.js"></script>
+  <script src="js/khoiphuc-business-layer.js"></script>
+  <script src="js/khoiphuc-presentation-layer.js"></script>
+
+</body>
+</html>
